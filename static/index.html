@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ATMOS — Urban Air Quality Observatory</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=IBM+Plex+Mono:wght@400;500;600&family=Syne:wght@600;700;800&display=swap"
+    rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+
+<body>
+  <!-- Dynamic Aerosol Particulate Field (density adapts to live city PM2.5) -->
+  <canvas id="aerosol-canvas" aria-hidden="true"></canvas>
+  <div id="atmos-cursor-glow" aria-hidden="true"></div>
+
+  <div class="atmos-shell">
+    <!-- Top Polar Telemetry Bar -->
+    <header class="telemetry-header">
+      <div class="header-inner">
+        <div class="brand-cluster">
+          <a href="#observatory" class="brand-link" data-view="observatory">
+            <span class="brand-badge" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6" />
+                <circle cx="12" cy="12" r="4" stroke="var(--cyan)" stroke-width="1.8" />
+                <line x1="12" y1="1" x2="12" y2="5" stroke="currentColor" stroke-width="1.5" />
+                <line x1="12" y1="19" x2="12" y2="23" stroke="currentColor" stroke-width="1.5" />
+              </svg>
+            </span>
+            <span>
+              <span class="brand-word">ATMOS</span>
+              <span class="brand-sub">POLAR AIR QUALITY OBSERVATORY</span>
+            </span>
+          </a>
+
+          <nav class="nav-tabs" aria-label="Observatory Views">
+            <span class="tab-slider" id="tab-slider" aria-hidden="true"></span>
+            <button type="button" class="nav-btn active" data-view="observatory">Observatory</button>
+            <button type="button" class="nav-btn" data-view="forecast">Forecast Lab</button>
+            <button type="button" class="nav-btn" data-view="stations">Global Stations</button>
+            <button type="button" class="nav-btn" data-view="export">Data &amp; Export</button>
+          </nav>
+        </div>
+
+        <div class="header-controls">
+          <div class="city-picker-wrap">
+            <span class="coords-tag" id="city-coords">28.61°N 77.21°E</span>
+            <select id="city-select" class="ctrl-select" aria-label="Monitoring Station City"></select>
+          </div>
+
+          <div class="horizon-switch" id="horizon-switch" role="group" aria-label="History Window">
+            <button type="button" class="hz-btn active" data-days="30">30d</button>
+            <button type="button" class="hz-btn" data-days="60">60d</button>
+            <button type="button" class="hz-btn" data-days="90">90d</button>
+          </div>
+
+          <div class="live-badge" id="live-status-badge">
+            <span class="pulse-dot"></span>
+            <span>OPEN-METEO</span>
+          </div>
+
+          <button type="button" id="btn-fx" class="ctrl-icon active" title="Toggle Atmospheric Particle FX">FX</button>
+          <button type="button" id="btn-theme" class="ctrl-icon" title="Switch Polar Light / Stratosphere Night">☾</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ================================================================== -->
+    <!-- VIEW 1: OBSERVATORY (LIVE CITY TELEMETRY)                          -->
+    <!-- ================================================================== -->
+    <main id="view-observatory" class="view active">
+      <div class="container">
+        <div class="obs-grid">
+          <!-- Left Station Hero Column -->
+          <section class="station-hero card-surface tilt-card">
+            <div class="station-top">
+              <div>
+                <span class="mono-sm" id="station-id-label">STATION // IN-CPCB</span>
+                <h1 class="station-title" id="station-city-name">Delhi, India</h1>
+              </div>
+              <span class="cat-badge" id="station-cat-pill">Loading...</span>
+            </div>
+
+            <!-- Oversized SVG Radial AQI Gauge -->
+            <div class="gauge-wrap">
+              <svg class="aqi-gauge-svg" viewBox="0 0 260 215" aria-label="US EPA AQI Gauge">
+                <defs>
+                  <linearGradient id="borealArcGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#006E2D" />
+                    <stop offset="45%" stop-color="#00647C" />
+                    <stop offset="75%" stop-color="#B15F00" />
+                    <stop offset="100%" stop-color="#BA1A1A" />
+                  </linearGradient>
+                </defs>
+                <path id="gauge-track" d="M 34 176 A 102 102 0 1 1 226 176" fill="none" stroke="var(--track)" stroke-width="14" stroke-linecap="butt" />
+                <path id="gauge-fill" d="M 34 176 A 102 102 0 1 1 226 176" fill="none" stroke="url(#borealArcGrad)" stroke-width="14" stroke-linecap="butt" stroke-dasharray="480" stroke-dashoffset="480" />
+                <text x="20" y="198" class="gauge-scale">0</text>
+                <text x="120" y="14" class="gauge-scale">150</text>
+                <text x="224" y="198" class="gauge-scale">300+</text>
+              </svg>
+              <div class="gauge-center">
+                <span class="mono-sm">US EPA AQI</span>
+                <span class="gauge-num" id="hero-aqi-num">—</span>
+                <span class="gauge-delta" id="hero-trend-delta">Loading trend...</span>
+              </div>
+            </div>
+
+            <!-- Advisory Callout -->
+            <div class="advisory-box">
+              <div class="advisory-head">
+                <span class="mono-sm">HEALTH &amp; EXPOSURE ADVISORY</span>
+                <span class="mono-sm cyan" id="obs-source-tag">OPEN-METEO</span>
+              </div>
+              <p id="advisory-text">Synchronizing atmospheric profile...</p>
+            </div>
+
+            <!-- Station Summary Grid -->
+            <div class="station-footer-stats">
+              <div>
+                <span class="mono-sm">PERIOD AVG</span>
+                <strong class="mono-stat" id="stat-avg-aqi">—</strong>
+              </div>
+              <div>
+                <span class="mono-sm">PEAK AQI</span>
+                <strong class="mono-stat" id="stat-max-aqi">—</strong>
+              </div>
+              <div>
+                <span class="mono-sm">TREND</span>
+                <strong class="mono-stat" id="stat-trend-word">—</strong>
+              </div>
+            </div>
+          </section>
+
+          <!-- Right Telemetry Column -->
+          <div class="obs-right">
+            <!-- 5-Pollutant Sparkline Matrix -->
+            <section class="pollutant-matrix" id="pollutant-matrix" aria-label="Pollutant Concentrations"></section>
+
+            <!-- Multi-Series Interactive Trend SVG -->
+            <section class="card-surface chart-card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">AQI &amp; 7-Day Rolling Baseline</h2>
+                  <p class="card-sub">Daily EPA AQI trajectory vs 7-day moving average (<span id="window-tag">30d</span>)</p>
+                </div>
+                <div class="legend-row">
+                  <span class="legend-item"><i class="lg-line cyan"></i>Observed AQI</span>
+                  <span class="legend-item"><i class="lg-dash amber"></i>7d Rolling Mean</span>
+                </div>
+              </div>
+              <div class="svg-host" id="trend-chart-host"></div>
+            </section>
+
+            <!-- Diurnal & Weekly Split Cards -->
+            <div class="split-2">
+              <section class="card-surface chart-card">
+                <div class="card-head">
+                  <div>
+                    <h2 class="card-title">Diurnal 24h Cycle</h2>
+                    <p class="card-sub" id="peak-hours-label">Peak pollution hours loading...</p>
+                  </div>
+                </div>
+                <div class="svg-host compact" id="diurnal-chart-host"></div>
+              </section>
+
+              <section class="card-surface chart-card">
+                <div class="card-head">
+                  <div>
+                    <h2 class="card-title">Weekly Cycle &amp; Correlation</h2>
+                    <p class="card-sub">Day-of-week AQI variation</p>
+                  </div>
+                </div>
+                <div class="svg-host compact" id="weekly-chart-host"></div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- ================================================================== -->
+    <!-- VIEW 2: FORECAST LAB (MULTI-MODEL ML & 72H CI TRAJECTORY)          -->
+    <!-- ================================================================== -->
+    <main id="view-forecast" class="view">
+      <div class="container">
+        <div class="section-banner">
+          <div>
+            <span class="mono-sm cyan">PREDICTIVE TELEMETRY // TIME-SERIES CROSS-VALIDATION</span>
+            <h1 class="page-title">Forecast Lab &amp; Model Benchmark</h1>
+          </div>
+          <div class="banner-meta">
+            <span>ACTIVE CHAMPION: <strong id="fc-best-model">Calculating...</strong></span>
+            <span>CV FOLDS: <strong id="fc-cv-folds">—</strong></span>
+          </div>
+        </div>
+
+        <div class="fc-grid">
+          <!-- Left: 72h Trajectory + Horizon Cards -->
+          <div class="fc-left">
+            <section class="card-surface chart-card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">72-Hour Multi-Horizon AQI Trajectory</h2>
+                  <p class="card-sub">Observed 10-day baseline + iterative 3-day prediction with calibrated p10–p90 confidence band</p>
+                </div>
+                <div class="legend-row">
+                  <span class="legend-item"><i class="lg-line ink"></i>Observed</span>
+                  <span class="legend-item"><i class="lg-dash cyan"></i>Forecast</span>
+                  <span class="legend-item"><i class="lg-band"></i>p10–p90 CI</span>
+                </div>
+              </div>
+              <div class="svg-host" id="forecast-chart-host"></div>
+            </section>
+
+            <section class="horizon-cards" id="horizon-cards"></section>
+          </div>
+
+          <!-- Right: 3-Model Benchmark Matrix + Permutation Drivers + Correlation -->
+          <div class="fc-right">
+            <section class="card-surface">
+              <div class="card-head">
+                <div>
+                  <span class="mono-sm">LEAKAGE-SAFE TIMESERIESSPLIT</span>
+                  <h2 class="card-title">3-Model Benchmark Matrix</h2>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>MODEL FAMILY</th>
+                      <th class="num">MAE</th>
+                      <th class="num">RMSE</th>
+                      <th class="num">R²</th>
+                    </tr>
+                  </thead>
+                  <tbody id="benchmark-tbody">
+                    <tr><td colspan="4" class="empty-cell">Running cross-validation...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="card-surface">
+              <div class="card-head">
+                <div>
+                  <span class="mono-sm">EXPLAINABLE AI // PERMUTATION IMPORTANCE</span>
+                  <h2 class="card-title">Key AQI Forecast Drivers</h2>
+                </div>
+              </div>
+              <div class="drivers-list" id="drivers-list"></div>
+            </section>
+
+            <section class="card-surface">
+              <div class="card-head">
+                <div>
+                  <span class="mono-sm">MULTIVARIATE MATRIX</span>
+                  <h2 class="card-title">Pollutant Correlation Heatmap</h2>
+                </div>
+              </div>
+              <div id="corr-matrix-host"></div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- ================================================================== -->
+    <!-- VIEW 3: GLOBAL STATIONS (GEOSPATIAL MAP & RANKING)                 -->
+    <!-- ================================================================== -->
+    <main id="view-stations" class="view">
+      <div class="container">
+        <div class="section-banner">
+          <div>
+            <span class="mono-sm cyan">GLOBAL SENSOR NETWORK // 12 METROS</span>
+            <h1 class="page-title">Global Stations Telemetry</h1>
+          </div>
+          <button type="button" id="btn-refresh-stations" class="btn-outline">↻ Refresh All Stations</button>
+        </div>
+
+        <div class="stations-grid">
+          <section class="card-surface map-card">
+            <div id="leaflet-map" class="leaflet-host"></div>
+          </section>
+
+          <section class="card-surface">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Live City Leaderboard</h2>
+                <p class="card-sub">Click any city to load it into Observatory &amp; Forecast Lab</p>
+              </div>
+            </div>
+            <div class="station-rank-list" id="station-rank-list">
+              <div class="empty-cell">Fetching multi-city telemetry...</div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <!-- ================================================================== -->
+    <!-- VIEW 4: DATA & EXPORT                                              -->
+    <!-- ================================================================== -->
+    <main id="view-export" class="view">
+      <div class="container">
+        <div class="section-banner">
+          <div>
+            <span class="mono-sm cyan">TELEMETRY ARCHIVE // OPEN-METEO</span>
+            <h1 class="page-title">Dataset Inspector &amp; Research Exports</h1>
+          </div>
+          <div class="export-btns">
+            <button type="button" id="btn-dl-csv" class="btn-outline">⬇ Download Hourly CSV</button>
+            <button type="button" id="btn-dl-md" class="btn-primary">⬇ Download Benchmark Report (.md)</button>
+          </div>
+        </div>
+
+        <section class="card-surface">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Latest Hourly Telemetry Log (Last 36 Hours)</h2>
+              <p class="card-sub" id="export-meta-line">Showing recent hourly observations</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>TIMESTAMP</th>
+                  <th class="num">PM2.5</th>
+                  <th class="num">PM10</th>
+                  <th class="num">NO₂</th>
+                  <th class="num">O₃</th>
+                  <th class="num">US AQI</th>
+                  <th>CATEGORY</th>
+                </tr>
+              </thead>
+              <tbody id="raw-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Mobile Bottom Nav -->
+    <nav class="mobile-nav" aria-label="Mobile Navigation">
+      <button type="button" class="m-btn active" data-view="observatory">Observatory</button>
+      <button type="button" class="m-btn" data-view="forecast">Forecast</button>
+      <button type="button" class="m-btn" data-view="stations">Stations</button>
+      <button type="button" class="m-btn" data-view="export">Export</button>
+    </nav>
+  </div>
+
+  <!-- Interactive Chart Hover Tooltip -->
+  <div id="chart-tooltip" class="chart-tooltip hidden"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/static/effects.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+
+</html>
